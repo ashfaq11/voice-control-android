@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Voice Control</string>
+    <string name="a11y_description">Lets Voice Control press buttons, scroll, swipe and use system actions (Home, Back, notifications) when you speak a command. It reads the screen only to find the item you name.</string>
+</resources>
