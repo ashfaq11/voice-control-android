@@ -15,6 +15,7 @@ sealed interface Command {
     data object SwipeRight : Command
     data object ZoomIn : Command
     data object ZoomOut : Command
+    data object ReadScreen : Command
     data object TapCenter : Command
     data object LongPressCenter : Command
     data class Tap(val label: String) : Command

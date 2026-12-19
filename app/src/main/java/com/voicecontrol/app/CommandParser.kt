@@ -12,8 +12,13 @@ object CommandParser {
 
         prefixed(t, "open ", "launch ", "start ")?.let { return Command.OpenApp(it) }
         prefixed(t, "type ", "write ", "enter text ")?.let { return Command.TypeText(it) }
-        prefixed(t, "click ", "tap on ", "tap ", "press ", "select ", "play ")?.let {
-            return if (it in CENTER_WORDS) Command.TapCenter else Command.Tap(it)
+        // Recognizers often hear "tap" as "tab"/"top" and "click" as "quick"/"clique".
+        prefixed(
+            t, "click on ", "click ", "tap on ", "tap ", "tab ", "tep ", "quick ", "clique ",
+            "press ", "select ", "choose ", "play ",
+        )?.let {
+            val label = it.removePrefix("the ").trim()
+            return if (label in CENTER_WORDS) Command.TapCenter else Command.Tap(label)
         }
         if (t.startsWith("call ") || t.startsWith("dial ")) {
             val digits = t.substringAfter(' ').filter { it.isDigit() }
@@ -39,6 +44,7 @@ object CommandParser {
             "zoom in" -> Command.ZoomIn
             "zoom out" -> Command.ZoomOut
             "long press", "long press center" -> Command.LongPressCenter
+            "read screen", "what is on screen", "what's on screen", "what is on the screen" -> Command.ReadScreen
             "volume up", "louder", "increase volume" -> Command.VolumeUp
             "volume down", "quieter", "decrease volume" -> Command.VolumeDown
             "mute", "silent" -> Command.Mute

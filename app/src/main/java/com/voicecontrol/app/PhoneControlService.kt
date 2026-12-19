@@ -50,6 +50,7 @@ class PhoneControlService : AccessibilityService() {
         Command.SwipeRight -> swipe(w * 0.2f, h / 2, w * 0.8f, h / 2, "Swiped right")
         Command.ZoomIn -> pinch(zoomIn = true)
         Command.ZoomOut -> pinch(zoomIn = false)
+        Command.ReadScreen -> readScreen()
         Command.TapCenter -> tapAt(w / 2, h / 2, 50, "Tapped")
         Command.LongPressCenter -> tapAt(w / 2, h / 2, 800, "Long pressed")
         is Command.Tap -> tapLabel(cmd.label)
@@ -73,7 +74,7 @@ class PhoneControlService : AccessibilityService() {
     }
 
     private fun tapAt(x: Float, y: Float, ms: Long, ok: String): String {
-        val p = Path().apply { moveTo(x, y) }
+        val p = Path().apply { moveTo(x, y); lineTo(x + 1f, y + 1f) }
         return dispatch(GestureDescription.Builder().addStroke(stroke(p, 0, ms)).build(), ok)
     }
 
@@ -93,14 +94,39 @@ class PhoneControlService : AccessibilityService() {
     }
 
     private fun tapLabel(label: String): String {
-        val node = findByText(label) ?: return "Could not find \"$label\" on screen"
+        val node = findByText(label)
+            ?: return "Could not find \"$label\" (read ${visibleLabels().size} items). Say \"read screen\" to see them"
+        // Prefer the clickable parent's box: it is the real touch target.
         var target: AccessibilityNodeInfo? = node
         while (target != null && !target.isClickable) target = target.parent
-        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            return "Clicked $label"
+        val box = Rect().also { (target ?: node).getBoundsInScreen(it) }
+        val onScreen = !box.isEmpty && box.centerX() in 0..w.toInt() && box.centerY() in 0..h.toInt()
+        // A real touch works in custom views (YouTube, Flutter) where ACTION_CLICK silently does nothing.
+        if (onScreen && tapAt(box.exactCenterX(), box.exactCenterY(), 60, "ok") == "ok") {
+            return "Tapped $label"
         }
-        val r = Rect().also { node.getBoundsInScreen(it) }
-        return tapAt(r.exactCenterX(), r.exactCenterY(), 50, "Tapped $label")
+        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "Clicked $label"
+        return "Found \"$label\" but could not press it"
+    }
+
+    private fun visibleLabels(): List<String> {
+        val roots = windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(rootInActiveWindow) }
+        val out = mutableListOf<String>()
+        for (root in roots) {
+            val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            while (q.isNotEmpty()) {
+                val n = q.removeFirst()
+                val text = (n.text ?: n.contentDescription)?.toString()?.trim()
+                if (!text.isNullOrEmpty() && n.isVisibleToUser) out += text.take(40)
+                for (i in 0 until n.childCount) n.getChild(i)?.let(q::add)
+            }
+        }
+        return out
+    }
+
+    private fun readScreen(): String {
+        val l = visibleLabels()
+        return if (l.isEmpty()) "Screen has no readable text" else "Screen: " + l.take(12).joinToString(" | ")
     }
 
     private fun norm(s: CharSequence?): String =
@@ -122,13 +148,13 @@ class PhoneControlService : AccessibilityService() {
             val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
             while (q.isNotEmpty()) {
                 val n = q.removeFirst()
-                if (!n.isVisibleToUser) continue
                 val hay = norm("${n.text ?: ""} ${n.contentDescription ?: ""}")
                 if (hay.isNotEmpty()) {
                     val hits = words.count { hay.contains(it) }
                     val score = hits.toDouble() / words.size
-                    if (score >= 0.6 && (score > bestScore || (score == bestScore && hay.length < bestLen))) {
-                        best = n; bestScore = score; bestLen = hay.length
+                    val rank = score + (if (n.isVisibleToUser) 1.0 else 0.0)
+                    if (score >= 0.6 && (rank > bestScore || (rank == bestScore && hay.length < bestLen))) {
+                        best = n; bestScore = rank; bestLen = hay.length
                     }
                 }
                 for (i in 0 until n.childCount) n.getChild(i)?.let(q::add)
