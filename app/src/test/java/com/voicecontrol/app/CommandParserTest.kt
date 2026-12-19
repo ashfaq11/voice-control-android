@@ -23,6 +23,12 @@ class CommandParserTest {
         assertEquals(Command.Tap("shape of you"), CommandParser.parse("play Shape of You"))
     }
 
+    @Test fun misheardPrefixesAndFillerWords() {
+        assertEquals(Command.Tap("settings"), CommandParser.parse("tab settings"))
+        assertEquals(Command.Tap("shape of you"), CommandParser.parse("click on the shape of you"))
+        assertEquals(Command.ReadScreen, CommandParser.parse("read screen"))
+    }
+
     @Test fun politePrefix() {
         assertEquals(Command.ScrollDown, CommandParser.parse("please scroll down"))
     }
