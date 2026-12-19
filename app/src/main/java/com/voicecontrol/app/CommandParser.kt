@@ -12,7 +12,7 @@ object CommandParser {
 
         prefixed(t, "open ", "launch ", "start ")?.let { return Command.OpenApp(it) }
         prefixed(t, "type ", "write ", "enter text ")?.let { return Command.TypeText(it) }
-        prefixed(t, "click ", "tap on ", "tap ", "press ", "select ")?.let {
+        prefixed(t, "click ", "tap on ", "tap ", "press ", "select ", "play ")?.let {
             return if (it in CENTER_WORDS) Command.TapCenter else Command.Tap(it)
         }
         if (t.startsWith("call ") || t.startsWith("dial ")) {

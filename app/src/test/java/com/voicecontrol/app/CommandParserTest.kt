@@ -19,6 +19,10 @@ class CommandParserTest {
         assertEquals(Command.Dial("9876543210"), CommandParser.parse("call 98765 43210"))
     }
 
+    @Test fun playTapsTheTitle() {
+        assertEquals(Command.Tap("shape of you"), CommandParser.parse("play Shape of You"))
+    }
+
     @Test fun politePrefix() {
         assertEquals(Command.ScrollDown, CommandParser.parse("please scroll down"))
     }
