@@ -93,8 +93,7 @@ class PhoneControlService : AccessibilityService() {
     }
 
     private fun tapLabel(label: String): String {
-        val root = rootInActiveWindow ?: return "Cannot read the screen"
-        val node = findByText(root, label) ?: return "Could not find \"$label\""
+        val node = findByText(label) ?: return "Could not find \"$label\" on screen"
         var target: AccessibilityNodeInfo? = node
         while (target != null && !target.isClickable) target = target.parent
         if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -104,17 +103,38 @@ class PhoneControlService : AccessibilityService() {
         return tapAt(r.exactCenterX(), r.exactCenterY(), 50, "Tapped $label")
     }
 
-    private fun findByText(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        val hits = root.findAccessibilityNodeInfosByText(label)
-        if (hits.isNotEmpty()) return hits.first()
-        // Icons often carry only a content description.
-        val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-        while (q.isNotEmpty()) {
-            val n = q.removeFirst()
-            if (n.contentDescription?.toString()?.contains(label, ignoreCase = true) == true) return n
-            for (i in 0 until n.childCount) n.getChild(i)?.let(q::add)
+    private fun norm(s: CharSequence?): String =
+        (s?.toString() ?: "").lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+    /**
+     * Finds the visible node whose text or content description contains most of the spoken words.
+     * Lists like YouTube's keep a video's title in the description ("Title - 3 minutes - Channel"),
+     * and speech recognition often gets one word wrong, so an exact phrase match is too strict.
+     */
+    private fun findByText(label: String): AccessibilityNodeInfo? {
+        val words = norm(label).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        val roots = windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(rootInActiveWindow) }
+        var best: AccessibilityNodeInfo? = null
+        var bestScore = 0.0
+        var bestLen = Int.MAX_VALUE
+        for (root in roots) {
+            val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            while (q.isNotEmpty()) {
+                val n = q.removeFirst()
+                if (!n.isVisibleToUser) continue
+                val hay = norm("${n.text ?: ""} ${n.contentDescription ?: ""}")
+                if (hay.isNotEmpty()) {
+                    val hits = words.count { hay.contains(it) }
+                    val score = hits.toDouble() / words.size
+                    if (score >= 0.6 && (score > bestScore || (score == bestScore && hay.length < bestLen))) {
+                        best = n; bestScore = score; bestLen = hay.length
+                    }
+                }
+                for (i in 0 until n.childCount) n.getChild(i)?.let(q::add)
+            }
         }
-        return null
+        return best
     }
 
     private fun typeText(text: String): String {
